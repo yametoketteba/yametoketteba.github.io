@@ -5,6 +5,19 @@ const read=n=>fs.readFileSync(path.join(root,n),'utf8');
 const settings=JSON.parse(read('content/settings.json'));
 const pages=['index','portfolio','request-corporate','request-personal','contact'];
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const updates=JSON.parse(read('content/updates-2026.json'));
+if(updates.length!==24||new Set(updates.map(item=>item.id)).size!==24)throw Error('2026年の更新項目は重複のない24件にしてください。');
+for(const item of updates){
+ if(!Number.isInteger(item.id)||item.id<1||item.id>24||!/^2026-\d{2}-\d{2}$/.test(item.date))throw Error('更新項目の番号・日付を確認してください。');
+ if(item.url&&!item.url.startsWith('https://')&&!/^[a-z-]+\.html$/.test(item.url))throw Error('リンク先を確認してください。');
+}
+const orderedUpdates=[...updates].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+const reviewNumber=item=>`<span class="review-number">候補 ${item.id}</span>`;
+const updateMeta=item=>`${reviewNumber(item)}<time datetime="${item.date}">${item.date.replaceAll('-','.').replace(/^2026\./,'')}</time><span>${esc(item.category)}</span>`;
+const updateLink=item=>item.url?`<a class="update-link" href="${esc(item.url)}"${item.url.startsWith('https://')?' target="_blank" rel="noopener"':''}>${esc(item.linkLabel||'詳細を見る')}<span aria-hidden="true"> ↗</span></a>`:'';
+const newsItem=item=>`<article class="news-item" id="news-${item.id}"><p class="update-meta">${updateMeta(item)}</p><h3>${esc(item.title)}</h3><p>${esc(item.description)}</p>${updateLink(item)}</article>`;
+const news=`<div class="news-items"><p class="news-year">2026年</p>${orderedUpdates.slice(0,8).map(newsItem).join('')}<details class="news-archive"><summary>これまでのニュース（2026年・16件）</summary>${orderedUpdates.slice(8).map(newsItem).join('')}</details></div>`;
+const updateRecord=item=>`<li id="update-${item.id}" data-update-id="${item.id}"><p class="update-meta">${updateMeta(item)}</p><span class="work-title">${esc(item.title)}</span><span class="work-credit">${esc(item.credit)}</span><p class="record-description">${esc(item.description)}</p>${updateLink(item)}</li>`;
 const link=(slug,label,active)=>`<a href="${slug}.html"${active===slug?' aria-current="page"':''}>${label}</a>`;
 const formatWork=item=>{const m=item.match(/^(.*)（([^（）]+)）$/);return m?`<span class="work-title">${esc(m[1])}</span><span class="work-credit">${esc(m[2])}</span>`:esc(item);};
 fs.rmSync(path.join(root,'dist'),{recursive:true,force:true});
@@ -12,7 +25,8 @@ fs.mkdirSync(path.join(root,'dist/assets'),{recursive:true});
 for(const name of pages){
  const meta=JSON.parse(read(`content/${name}.json`));
  let content=read(`content/${name}.html`);
- if(name==='portfolio')content=content.replace('{{WORKS}}','<div class="records"><p class="lead">（主なもの）</p>'+JSON.parse(read('content/works.json')).map(group=>`<section class="group"><h3 class="year">${esc(group.year)}</h3><ul>${group.items.map(item=>`<li>${formatWork(item)}</li>`).join('')}</ul></section>`).join('')+'</div>');
+ if(name==='index')content=content.replace('{{NEWS}}',news);
+ if(name==='portfolio')content=content.replace('{{WORKS}}','<div class="records"><p class="lead">制作・出演・受賞など、主な実績をまとめています。日付は公開・出演・報告の記録です。</p>'+JSON.parse(read('content/works.json')).map(group=>`<section class="group"><h3 class="year">${esc(group.year)}</h3><ul>${group.year==='2026'?orderedUpdates.map(updateRecord).join(''):group.items.map(item=>`<li>${formatWork(item)}</li>`).join('')}</ul></section>`).join('')+'</div>');
  if(name.startsWith('request-')) {
   const prices=JSON.parse(read(`content/prices-${name.slice(8)}.json`));
   content=content.replace(/\{\{PRICE:([^}]+)\}\}/g,(_,service)=>{
